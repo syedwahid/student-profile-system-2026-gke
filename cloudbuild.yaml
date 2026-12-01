@@ -8,29 +8,22 @@ steps:
     args: ['test']
 
   - name: 'gcr.io/cloud-builders/docker'
-    args:
-      - 'build'
-      - '-t'
-      - 'us-central1-docker.pkg.dev/$PROJECT_ID/app-images/student-profile-app:$SHORT_SHA'
-      - '.'
+    args: ['build', '-t', 'us-central1-docker.pkg.dev/$PROJECT_ID/app-images/student-profile-gke:$SHORT_SHA', '.']
 
   - name: 'gcr.io/cloud-builders/docker'
-    args:
-      - 'push'
-      - 'us-central1-docker.pkg.dev/$PROJECT_ID/app-images/student-profile-app:$SHORT_SHA'
+    args: ['push', 'us-central1-docker.pkg.dev/$PROJECT_ID/app-images/student-profile-gke:$SHORT_SHA']
 
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
-    entrypoint: gcloud
+    entrypoint: bash
     args:
-      - 'run'
-      - 'deploy'
-      - 'student-profile-app'
-      - '--image=us-central1-docker.pkg.dev/$PROJECT_ID/app-images/student-profile-app:$SHORT_SHA'
-      - '--region=us-central1'
-      - '--allow-unauthenticated'
-      - '--add-cloudsql-instances=$PROJECT_ID:us-central1:student-app-db'
-      - '--set-env-vars=DB_HOST=/cloudsql/$PROJECT_ID:us-central1:student-app-db,DB_USER=appuser,DB_NAME=studentdb'
-      - '--set-secrets=DB_PASSWORD=db-password:latest'
+      - '-c'
+      - |
+        set -e
+        gcloud container clusters get-credentials student-app-cluster --region=us-central1
+        for f in namespace secrets postgres student-app student-app-service hpa; do
+          sed -e "s|__PROJECT_ID__|$PROJECT_ID|g" -e "s|__IMAGE_TAG__|$SHORT_SHA|g" "k8s-gke/$${f}.yaml" | kubectl apply -f -
+        done
+        kubectl rollout status deployment/student-profile-system-2026 -n student-profile-system-2026 --timeout=600s
 
 images:
-  - 'us-central1-docker.pkg.dev/$PROJECT_ID/app-images/student-profile-app:$SHORT_SHA'
+  - 'us-central1-docker.pkg.dev/$PROJECT_ID/app-images/student-profile-gke:$SHORT_SHA'
